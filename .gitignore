@@ -1,0 +1,14 @@
+# 依赖与构建产物
+node_modules/
+.pnpm-store/
+
+# 本机运行时产物
+local-bridge.secret
+token.json
+*.log
+
+# 编辑器与系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
