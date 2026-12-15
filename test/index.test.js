@@ -361,6 +361,18 @@ describe("secret file handling", () => {
 		assert.ok(statSync(join(home, "local-bridge.secret")).isFile());
 	});
 
+	test("creates the home directory when it does not exist yet", async () => {
+		// A fresh DSH_HOME has no directory yet. writeFileSync does not create
+		// parents, so without an explicit mkdir the plugin dies with ENOENT
+		// before it registers its route — a bridge that never comes up.
+		const nested = join(home, "deep", "nested", "home");
+		const plugin = await loadPlugin(nested);
+		const ctx = makeCtx();
+		plugin.apply(ctx);
+		assert.ok(statSync(join(nested, "local-bridge.secret")).isFile());
+		ctx.dispose();
+	});
+
 	test("tightens permissions on a pre-existing loose file", { skip: !posix && "POSIX permission bits" }, async () => {
 		// A stale file left 0644 by an older version must not stay that way.
 		const path = join(home, "local-bridge.secret");
