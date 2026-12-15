@@ -139,6 +139,29 @@ curl -s -H "X-DSH-Bridge-Secret: $(cat ~/.dsh/local-bridge.secret)" \
 
 ---
 
+## 别的程序怎么拿 token / cookie
+
+协议只有三步，`clients/` 里有**五份现成实现**（sh / Python / Node / PowerShell / C#），
+拷贝即用：
+
+```bash
+./clients/dsh-bridge.sh              # http://127.0.0.1:3080/?token=...
+./clients/dsh-bridge.sh cookie       # dsh-auth-...
+```
+
+```powershell
+.\clients\dsh-bridge.ps1
+.\clients\dsh-bridge.ps1 -Mode cookie
+```
+
+完整说明、协议细节、以及「兑换 cookie 时不能跟随重定向」这个坑，见
+[`clients/README.md`](clients/README.md)。
+
+> **插件只发 URL，不发 cookie。** cookie 是 DSH 在你访问那个 URL 时才签发的
+> （303 + `Set-Cookie`），所以要 cookie 就得多走一步。
+
+---
+
 ## 不用它会怎样
 
 **不影响 DshLauncher 的其它功能。** 没装插件时，托盘会退回去读 `dsh web` 捕获的
@@ -179,6 +202,7 @@ curl -s -H "X-DSH-Bridge-Secret: $(cat ~/.dsh/local-bridge.secret)" \
 
 | 想了解 | 看这里 |
 |---|---|
+| **别的程序怎么拿 token / cookie** | [`clients/README.md`](clients/README.md)（含 sh / Python / Node / PowerShell / C# 五份现成实现） |
 | 它内部怎么工作、为什么路由不在 `/api` 下 | [`docs/how-it-works.md`](docs/how-it-works.md) |
 | 安全模型（三层防护、不防御什么） | [`docs/security.md`](docs/security.md) |
 | 显示名/图标怎么配、`exports` 的坑 | [`docs/packaging.md`](docs/packaging.md) |
