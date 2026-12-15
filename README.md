@@ -28,29 +28,70 @@ dsh web: http://127.0.0.1:3080/?token=<一串随机码>
 - 托盘右键 →「打开网页」自动带上有效 token，不会 401
 - 换机器、清过 cookie、或者码过期，点一下就能重新登录
 
+地址的来源是 DSH 的 `webserver/entry-url` 事件——宿主每次贡献一条带 token 的入口
+URL，本插件按需向它要一条，并只接受**与调用方所达 origin 相同**的那条。
+
+---
+
+## 它需要什么版本的 DSH
+
+**DSH 0.3.0 或更高**（`engines.dsh: ">=0.3.0-rc.1"`）。
+
+0.3.0 给 WebServer 的每条路由加了准入策略，不声明就默认 `"required"`，会在插件
+handler 之前返回 401。而这条桥接服务的正是**没有凭据**的本机调用方，于是它彻底
+不可达。0.3.0 同时删掉了 `ctx.connection.authenticatedUrl()`，token 改由
+`webserver/entry-url` 事件发布。
+
+0.2.x 装不了这个版本——请升级 DSH。
+
 ---
 
 ## 安装
 
-**最省事**：复制下面这一整行，粘到 **插件 → 添加插件** 的输入框，回车。
+### 方式一：npm（推荐）
+
+包已发布在 npm registry，**优先用这个**——它拿到的是经过发布的版本，装起来
+不依赖 Git 仓库可达。
+
+命令行：
+
+```bash
+dsh plugin --profile web add dsh-get-token-url
+```
+
+图形界面：**插件 → 添加插件**，输入：
 
 ```
-github:Anicomig/dsh-get-token-url
+dsh-get-token-url
 ```
 
-命令行等价写法：
+> 直接写包名即可，**不要**带 `npm:` 前缀——`dsh plugin` 转发给 pnpm，包名是
+> 默认写法。想明确指定 registry 时用
+> `dsh plugin --profile web add dsh-get-token-url --registry=https://registry.npmjs.org/`。
+
+### 方式二：GitHub
+
+想装**未发布的开发版**，或 npm 不可达时：
 
 ```bash
 dsh plugin --profile web add github:Anicomig/dsh-get-token-url
 ```
 
-装完**完整重启 DSH 进程**（不是重载配置）。重启后插件列表里应该出现一行
-**Get Token URL**（带图标），就是它。
+图形界面里则填：
+
+```
+github:Anicomig/dsh-get-token-url
+```
 
 > 这个插件是独立仓库，仓库根就是插件包本身，所以安装地址**不需要** `#path:` 之类的
 > 后缀。之前它作为子目录放在 DshLauncher 仓库里时需要，但那样 pnpm 会在记录依赖时
 > 丢掉路径后缀，导致下次解析依赖时装错目录（详见
 > [`docs/upstream-diff.md`](docs/upstream-diff.md)）。
+
+### 装完
+
+**完整重启 DSH 进程**（不是重载配置）。重启后插件列表里应该出现一行
+**Get Token URL**（带图标），就是它。
 
 ---
 
@@ -66,7 +107,7 @@ cd dsh-get-token-url
 # 2. 装依赖（插件本身零运行时依赖，这一步只为跑测试）
 pnpm install
 
-# 3. 跑测试（Windows 上 30 通过 / 2 项 POSIX 权限断言跳过）
+# 3. 跑测试（Windows 上 36 通过 / 2 项 POSIX 权限断言跳过）
 pnpm test
 
 # 4. 从本地目录装进 DSH
@@ -126,6 +167,7 @@ curl -s -H "X-DSH-Bridge-Secret: $(cat ~/.dsh/local-bridge.secret)" \
 |---|---|
 | 插件列表里没有它 | 没装成功。用上面的 `dsh plugin add` 装，别只复制目录 |
 | 装了但列表里还是裸名 `dsh-get-token-url` | 重启 DSH 进程（不是重载） |
+| 桥接返回 **401**（纯文本 `unauthorized`） | 装的是 0.2.0 或更早版本。宿主在插件 handler 之前就拦下来了。升级插件到 0.3.0+ |
 | 「复制 localhost/token」是灰的/消失 | DSH 没起来，或插件没加载。先用上面「确认它在工作」的两条命令排查 |
 | 托盘能开网页但 PWA 窗口空白 | cookie 过期了。托盘右键 →「打开网页」，走浏览器重新登录一次 |
 

@@ -9,9 +9,10 @@
 | **200** | `{"ok":true,"url":"..."}` | 正常 | — |
 | **403** | `{"ok":false,"error":"loopback-only"}` | `Host` 头不是 loopback 字面量 | 请求必须直连 `127.0.0.1`/`localhost`，不能经隧道、反代或 DNS rebinding |
 | **403** | `{"ok":false,"error":"bad-secret"}` | 密钥不对 | 重新读 `$DSH_HOME/local-bridge.secret`；若同时跑多个实例，见下一节 |
+| **403** | `forbidden`（纯文本，非 JSON） | **宿主**的来源检查拒绝了这个请求 | 非回环 `Host`、跨站 `Origin` 或 `sec-fetch-site: cross-site`。这是 DSH 在插件 handler 之前做的检查 |
 | **404** | — | 路由不存在，插件没加载 | 用 `dsh plugin add` 登记过吗？装完重启 DSH 进程了吗？ |
-| **401** | `{"ok":false,"error":"unauthorized"}` | 路由被挂到了 `/api` 下 | 必须是 `/local-bridge/auth`。这是早期版本的错误 |
-| **500** | `{"ok":false,"error":"..."}` | 铸造 URL 时抛异常 | 看 `error` 内容；通常是 `connection` 服务未就绪 |
+| **401** | `unauthorized`（纯文本，非 JSON） | 请求被宿主的**凭据通道**拦下，插件的 handler 从未执行 | 装的是 0.2.0 或更早的版本（路由没声明 `auth: "anonymous"`），或宿主不是 0.3.0+。升级插件到 0.3.0+ |
+| **500** | `{"ok":false,"error":"..."}` | 铸造 URL 时抛异常 | 看 `error` 内容；通常是宿主没有发布带 token 的入口 URL，或 `entry-url` 的贡献者出错 |
 
 ## 插件列表里看不到 / 显示裸名
 

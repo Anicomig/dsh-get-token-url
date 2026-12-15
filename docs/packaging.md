@@ -119,6 +119,10 @@ console.log(meta)
 注意：`dsh plugin add` 从 git 安装时走的是 checkout，`files` **不过滤**；只有正式
 打包发布时 `files` 才生效。两种场景都要保证文件在位。
 
+这也是**优先用 npm 装法**的理由之一：npm 装的是真正打包过的产物，`files` 白名单
+已经生效，不会意外带进 `test/`、`node_modules/` 之类的东西；git 装法则会把整个
+工作树放进 `node_modules`。
+
 ## 版本
 
 改动显示元数据也要升版本号（本插件 0.1.2 → 0.1.4），否则：
