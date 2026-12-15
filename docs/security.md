@@ -1,7 +1,25 @@
 # 安全模型
 
-这条路由会**交出凭据**，所以它自己负责保护自己——因为它在 DSH 的鉴权通道之外
+这条路由会**交出凭据**，所以它自己负责保护自己——因为它在 DSH 的凭据通道之外
 （见 [how-it-works.md](how-it-works.md)）。
+
+## 宿主那层：来源检查仍然生效
+
+插件把路由注册成 `auth: "anonymous"`，意思是「这条路由不走宿主的凭据通道」，
+**不是**「这条路由不受任何检查」。
+
+DSH 的 Connection 插件对**每一条**匹配到的路由（无论 `anonymous` 还是 `required`）
+都会先跑一遍来源检查，位置在插件 handler 之前：
+
+- `Host` 必须是回环字面量、或监听器绑定的 IP、或配置里的 `trustedHosts`；
+- 带了 HTTP(S) `Origin` 时，它必须与 Host 同源；
+- `sec-fetch-site: cross-site` 一律拒绝。
+
+任一条不满足，宿主直接回 403，**插件的 handler 根本不会被调用**。所以本插件虽然
+声明了 `anonymous`，仍然吃到了宿主的反 DNS-rebinding 与反跨站保护。
+
+宿主的这套检查不建立身份（它只回答「这个请求是不是从本机同源来的」），身份由
+插件自己那道共享密钥负责。
 
 ## 三层防护
 
@@ -29,6 +47,18 @@ function isLoopback(req) {
 所以用 Host 才能挡住经隧道进来的请求。`127.0.0.1.evil.com`、`10.0.0.5`、`0.0.0.0`、
 空 Host 全部被拒（单元测试逐条覆盖）。
 
+## token 只发给同一个 origin
+
+铸造出来的 URL 是宿主为**调用方所达的那个 origin**（`Host` 头里的协议+主机+端口）
+生成的。插件只接受贡献条目里 **origin 与 pathname 都与之一致**、且**恰好带一个
+`token` 参数**的那一条：
+
+- 别人 origin 的 token 不会被发出去；
+- 没有 token 的条目（裸入口地址）会被当成错误（500），不会发出去；
+- 带多个 `token` 参数的条目同样拒绝。
+
+这样即使宿主将来贡献了别的种类的入口 URL，也不会被误当成带 token 的地址发出去。
+
 ## 不防御什么
 
 **以同一用户身份运行、且能读取密钥文件的进程。**
@@ -50,9 +80,10 @@ function isLoopback(req) {
 
 ## 测试覆盖
 
-`test/index.test.js` 里与安全相关的用例（Windows 上 30 通过 / 2 项 POSIX 权限断言
+`test/index.test.js` 里与安全相关的用例（Windows 上 35 通过 / 2 项 POSIX 权限断言
 跳过）：
 
+- 路由声明 `auth: "anonymous"`（否则宿主会在 handler 之前 401）
 - 非 loopback Host 逐个拒绝：`example.com`、`10.0.0.5:3080`、`127.0.0.1.evil.com:3080`、`0.0.0.0:3080`、空值
 - loopback Host 接受：`localhost:3080`、`127.0.0.1:3080`、`[::1]:3080`
 - **在铸造任何 URL 之前**就拒绝
@@ -60,6 +91,8 @@ function isLoopback(req) {
 - 每次启动密钥都变；旧启动的密钥立即失效
 - 响应标记 `no-store`
 - 密钥文件只包含密钥本身
+- 只发**同 origin** 且**恰好带一个 token 参数**的入口 URL；别的 origin 或没有
+  token 的条目一律 500
 
 两个 POSIX 用例（`0600` 权限、把宽松文件收紧到 `0600`）在 Windows 上跳过：Windows
 没有 group/world-readable 权限位，`mode & 0o777` 恒为 `0o666`，断言无意义。插件仍然

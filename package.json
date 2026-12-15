@@ -1,12 +1,12 @@
 {
   "name": "dsh-get-token-url",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Hands local tools the current DSH Web URL with a freshly minted token, so nothing has to be copied out of a terminal. Powers the DshLauncher tray menu's \"copy localhost/token\" entry.",
   "license": "MIT",
   "type": "module",
   "main": "./lib/index.js",
   "types": "./lib/types/index.d.ts",
-  "engines": { "dsh": ">=0.1.5-rc.1", "node": ">=20" },
+  "engines": { "dsh": ">=0.3.0-rc.1", "node": ">=20" },
   "exports": {
     ".": { "types": "./lib/types/index.d.ts", "default": "./lib/index.js" },
     "./locale/*.json": "./locale/*.json",

@@ -28,6 +28,22 @@ dsh web: http://127.0.0.1:3080/?token=<一串随机码>
 - 托盘右键 →「打开网页」自动带上有效 token，不会 401
 - 换机器、清过 cookie、或者码过期，点一下就能重新登录
 
+地址的来源是 DSH 的 `webserver/entry-url` 事件——宿主每次贡献一条带 token 的入口
+URL，本插件按需向它要一条，并只接受**与调用方所达 origin 相同**的那条。
+
+---
+
+## 它需要什么版本的 DSH
+
+**DSH 0.3.0 或更高**（`engines.dsh: ">=0.3.0-rc.1"`）。
+
+0.3.0 给 WebServer 的每条路由加了准入策略，不声明就默认 `"required"`，会在插件
+handler 之前返回 401。而这条桥接服务的正是**没有凭据**的本机调用方，于是它彻底
+不可达。0.3.0 同时删掉了 `ctx.connection.authenticatedUrl()`，token 改由
+`webserver/entry-url` 事件发布。
+
+0.2.x 装不了这个版本——请升级 DSH。
+
 ---
 
 ## 安装
@@ -66,7 +82,7 @@ cd dsh-get-token-url
 # 2. 装依赖（插件本身零运行时依赖，这一步只为跑测试）
 pnpm install
 
-# 3. 跑测试（Windows 上 30 通过 / 2 项 POSIX 权限断言跳过）
+# 3. 跑测试（Windows 上 35 通过 / 2 项 POSIX 权限断言跳过）
 pnpm test
 
 # 4. 从本地目录装进 DSH
@@ -126,6 +142,7 @@ curl -s -H "X-DSH-Bridge-Secret: $(cat ~/.dsh/local-bridge.secret)" \
 |---|---|
 | 插件列表里没有它 | 没装成功。用上面的 `dsh plugin add` 装，别只复制目录 |
 | 装了但列表里还是裸名 `dsh-get-token-url` | 重启 DSH 进程（不是重载） |
+| 桥接返回 **401**（纯文本 `unauthorized`） | 装的是 0.2.0 或更早版本。宿主在插件 handler 之前就拦下来了。升级插件到 0.3.0+ |
 | 「复制 localhost/token」是灰的/消失 | DSH 没起来，或插件没加载。先用上面「确认它在工作」的两条命令排查 |
 | 托盘能开网页但 PWA 窗口空白 | cookie 过期了。托盘右键 →「打开网页」，走浏览器重新登录一次 |
 

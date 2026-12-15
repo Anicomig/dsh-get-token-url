@@ -64,11 +64,21 @@ function makeResponse() {
  * shared table, returns the disposer that removes it, and THROWS on a duplicate
  * path. Modelling that faithfully is what makes the reload bug visible — a mock
  * that merely pushed into an array let a discarded disposer go unnoticed.
+ *
+ * `emit` mirrors DSH 0.3.0's Context.emit for `webserver/entry-url`: it calls
+ * the contributor synchronously and the contributor appends its entry to the
+ * array it was handed. The real contributor is
+ * `@deepseek-ai/dsh-host-authentication-token`; here the mock plays that role.
+ * `publish` decides what URL it publishes and may throw to model a failing
+ * contributor.
  */
-function makeCtx({ mint } = {}) {
+function makeCtx({ publish } = {}) {
 	const registered = [];
 	const disposers = [];
 	const table = new Map();
+	const contributor =
+		publish ??
+		((base) => `${base}/?token=fresh-token`);
 	return {
 		registered,
 		disposers,
@@ -78,8 +88,18 @@ function makeCtx({ mint } = {}) {
 				if (typeof d === "function") d();
 			}
 		},
-		connection: {
-			authenticatedUrl: mint ?? ((base) => `${base}/?token=fresh-token`),
+		/**
+		 * `ctx.emit(ctx.webServer, "webserver/entry-url", base, entries)`.
+		 *
+		 * The real Context.emit calls every listener and then aggregates
+		 * their failures into one thrown error, so a contributor that throws
+		 * surfaces here rather than being swallowed.
+		 */
+		emit(target, event, base, entries) {
+			if (event !== "webserver/entry-url") {
+				throw new Error(`unexpected event: ${String(event)}`);
+			}
+			entries.push({ label: "dsh web", url: contributor(base), open: true });
 		},
 		webServer: {
 			register(spec) {
@@ -145,9 +165,17 @@ describe("registration", () => {
 
 	test("declares the host services it depends on", async () => {
 		const { plugin } = await boot();
-		// The service is `webServer` (camelCase). Naming it `webserver` asks
-		// cordis for a service that does not exist, so the plugin never loads.
-		assert.deepEqual(plugin.inject, ["connection", "webServer"]);
+		// Only `webServer` is needed: the token now comes from the
+		// `webserver/entry-url` event, not from `ctx.connection`.
+		assert.deepEqual(plugin.inject, ["webServer"]);
+	});
+
+	test("declares an anonymous admission policy", async () => {
+		const { spec } = await boot();
+		// DSH 0.3.0 defaults a route without `auth` to "required", which
+		// answers 401 before the handler runs — the bridge would be
+		// unreachable for the unauthenticated caller it exists to serve.
+		assert.equal(spec.auth, "anonymous");
 	});
 
 	test("returns a fresh URL for a correct request", async () => {
@@ -168,6 +196,39 @@ describe("registration", () => {
 		// `name` is the identity in `dsh plugin list` and the registry key.
 		const { plugin } = await boot();
 		assert.equal(plugin.name, "dsh-get-token-url");
+	});
+
+	test("takes the token from the entry-url event, not from connection", async () => {
+		// DSH 0.3.0 removed `ctx.connection.authenticatedUrl()`. The mock ctx
+		// has no `connection` service at all, so a plugin that still reached
+		// for it would throw instead of answering 200.
+		const { handler, secretPath: sp } = await boot();
+		const secret = readFileSync(sp, "utf8").trim();
+		const res = makeResponse();
+		await handler(makeRequest({ secret }), res);
+		assert.equal(res.statusCode, 200);
+		assert.equal(res.json().url, "http://127.0.0.1:3080/?token=fresh-token");
+	});
+
+	test("asks for the entry URL on every request, not once at boot", async () => {
+		// The launch token rotates per process but is stable within one, so a
+		// cached URL would still be valid — yet a stale cached value from a
+		// previous process would not be. Asking each time keeps the answer
+		// tied to the process that is serving right now.
+		let asked = 0;
+		const { handler, secretPath: sp } = await boot({
+			publish: (base) => {
+				asked += 1;
+				return `${base}/?token=fresh-token`;
+			},
+		});
+		const secret = readFileSync(sp, "utf8").trim();
+		for (let i = 0; i < 3; i += 1) {
+			const res = makeResponse();
+			await handler(makeRequest({ secret }), res);
+			assert.equal(res.statusCode, 200);
+		}
+		assert.equal(asked, 3);
 	});
 });
 
@@ -198,7 +259,7 @@ describe("defence 1 — loopback only", () => {
 		// A rejected request must not have touched the mint path at all.
 		let minted = 0;
 		const { handler, secretPath: sp } = await boot({
-			mint: (base) => {
+			publish: (base) => {
 				minted += 1;
 				return `${base}/?token=x`;
 			},
@@ -372,7 +433,7 @@ describe("route lifetime", () => {
 describe("failure modes", () => {
 	test("a minting failure is a 500, not a crash", async () => {
 		const { handler, secretPath: sp } = await boot({
-			mint: () => {
+			publish: () => {
 				throw new Error("no connection yet");
 			},
 		});
@@ -382,6 +443,33 @@ describe("failure modes", () => {
 		assert.equal(res.statusCode, 500);
 		assert.equal(res.json().ok, false);
 		assert.match(res.json().error, /no connection yet/);
+	});
+
+	test("an entry URL without a token is a 500, not a stale URL", async () => {
+		// A contributor that publishes an entry with no token would hand the
+		// caller a URL that cannot authenticate. It must fail loudly instead.
+		const { handler, secretPath: sp } = await boot({
+			publish: (base) => `${base}/`,
+		});
+		const secret = readFileSync(sp, "utf8").trim();
+		const res = makeResponse();
+		await handler(makeRequest({ secret }), res);
+		assert.equal(res.statusCode, 500);
+		assert.equal(res.json().ok, false);
+		assert.match(res.json().error, /no token URL/);
+	});
+
+	test("an entry URL for a different origin is refused", async () => {
+		// The published entry must belong to the origin the caller reached
+		// us on; handing out another origin's token would leak it.
+		const { handler, secretPath: sp } = await boot({
+			publish: () => "http://127.0.0.1:9999/?token=other-origin",
+		});
+		const secret = readFileSync(sp, "utf8").trim();
+		const res = makeResponse();
+		await handler(makeRequest({ secret }), res);
+		assert.equal(res.statusCode, 500);
+		assert.equal(res.json().ok, false);
 	});
 
 	test("a secret from another boot is rejected even with a valid Host", async () => {
