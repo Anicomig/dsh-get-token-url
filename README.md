@@ -48,25 +48,50 @@ handler 之前返回 401。而这条桥接服务的正是**没有凭据**的本�
 
 ## 安装
 
-**最省事**：复制下面这一整行，粘到 **插件 → 添加插件** 的输入框，回车。
+### 方式一：npm（推荐）
+
+包已发布在 npm registry，**优先用这个**——它拿到的是经过发布的版本，装起来
+不依赖 Git 仓库可达。
+
+命令行：
+
+```bash
+dsh plugin --profile web add dsh-get-token-url
+```
+
+图形界面：**插件 → 添加插件**，输入：
 
 ```
-github:Anicomig/dsh-get-token-url
+dsh-get-token-url
 ```
 
-命令行等价写法：
+> 直接写包名即可，**不要**带 `npm:` 前缀——`dsh plugin` 转发给 pnpm，包名是
+> 默认写法。想明确指定 registry 时用
+> `dsh plugin --profile web add dsh-get-token-url --registry=https://registry.npmjs.org/`。
+
+### 方式二：GitHub
+
+想装**未发布的开发版**，或 npm 不可达时：
 
 ```bash
 dsh plugin --profile web add github:Anicomig/dsh-get-token-url
 ```
 
-装完**完整重启 DSH 进程**（不是重载配置）。重启后插件列表里应该出现一行
-**Get Token URL**（带图标），就是它。
+图形界面里则填：
+
+```
+github:Anicomig/dsh-get-token-url
+```
 
 > 这个插件是独立仓库，仓库根就是插件包本身，所以安装地址**不需要** `#path:` 之类的
 > 后缀。之前它作为子目录放在 DshLauncher 仓库里时需要，但那样 pnpm 会在记录依赖时
 > 丢掉路径后缀，导致下次解析依赖时装错目录（详见
 > [`docs/upstream-diff.md`](docs/upstream-diff.md)）。
+
+### 装完
+
+**完整重启 DSH 进程**（不是重载配置）。重启后插件列表里应该出现一行
+**Get Token URL**（带图标），就是它。
 
 ---
 
@@ -82,7 +107,7 @@ cd dsh-get-token-url
 # 2. 装依赖（插件本身零运行时依赖，这一步只为跑测试）
 pnpm install
 
-# 3. 跑测试（Windows 上 35 通过 / 2 项 POSIX 权限断言跳过）
+# 3. 跑测试（Windows 上 36 通过 / 2 项 POSIX 权限断言跳过）
 pnpm test
 
 # 4. 从本地目录装进 DSH
